@@ -9,7 +9,7 @@ Gilial compresses vectors using **TurboQuant** — a random-rotation scalar quan
 
 ### Balanced (default)
 
-4 bits per dimension, ~8× compression. The safe production default.
+4 bits per dimension with QJL residual correction, ~6.35× compression. The safe production default.
 
 ```python
 result = client.compress(strategy="balanced", dry_run=False)
@@ -18,13 +18,13 @@ result = client.compress(strategy="balanced", dry_run=False)
 | Property | Value |
 |----------|-------|
 | Bits/dim | 4 |
-| Compression ratio | ~8× |
-| Typical recall@10 | ≥ 98% |
+| Compression ratio | ~6.35× (768 dims) |
+| Measured recall@10 | 92.0% (see Benchmarks) |
 | Use case | Production, safety-first |
 
 ### Aggressive
 
-2 bits per dimension, ~16× compression. Maximum savings.
+2 bits per dimension with QJL residual correction, ~10.5× compression. Maximum savings.
 
 ```python
 result = client.compress(strategy="aggressive", dry_run=False)
@@ -33,8 +33,8 @@ result = client.compress(strategy="aggressive", dry_run=False)
 | Property | Value |
 |----------|-------|
 | Bits/dim | 2 |
-| Compression ratio | ~16× |
-| Typical recall@10 | ≥ 93% |
+| Compression ratio | ~10.5× (768 dims) |
+| Measured recall@10 | 69.5% (see Benchmarks) |
 | Use case | Cost optimisation, non-critical indexes |
 
 Always validate recall when using Aggressive on production:
@@ -51,7 +51,7 @@ print(result.recall)
 
 ### High Quality
 
-6 bits per dimension, ~5× compression. Near-lossless.
+6 bits per dimension, no QJL stage, ~5.3× compression. Highest recall.
 
 ```python
 result = client.compress(strategy="high_quality", dry_run=False)
@@ -60,8 +60,8 @@ result = client.compress(strategy="high_quality", dry_run=False)
 | Property | Value |
 |----------|-------|
 | Bits/dim | 6 |
-| Compression ratio | ~5× |
-| Typical recall@10 | ≥ 99.5% |
+| Compression ratio | ~5.3× (768 dims) |
+| Measured recall@10 | 96.2% (see Benchmarks) |
 | Use case | Sensitive indexes, fine-tuned models |
 
 ---
@@ -108,3 +108,22 @@ Want fine-grained control?
 ```
 
 Always use `validate_recall=True` before committing to aggressive quantisation on a production index.
+
+---
+
+## Benchmarks
+
+Recall@10 measured with `benchmarks/recall_glove.py`: 100,000 GloVe-300 word vectors (Wikipedia + Gigaword) as the index, 1,000 held-out query vectors, cosine similarity, full-precision queries against the quantized index. Compression ratios in this table are for 300 dimensions; the strategy tables above give ratios at 768 dimensions.
+
+| Bits/dim | QJL | Ratio (300 dims) | Recall@10 |
+|----------|-----|------------------|-----------|
+| 2 | on | 10.3× | 69.5% |
+| 2 | off | 15.2× | 67.2% |
+| 4 | on | 6.25× | 92.0% |
+| 4 | off | 7.8× | 89.8% |
+| 6 | on | 4.5× | 95.7% |
+| 6 | off | 5.2× | 96.2% |
+| 8 | on | 3.5× | 94.9% |
+| 8 | off | 3.95× | 97.4% |
+
+Recall depends on your embeddings, so run recall validation on your own index before applying compression.

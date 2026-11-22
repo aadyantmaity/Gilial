@@ -57,9 +57,9 @@ print(baseline)  # should show mean: 100.00%
 
 ### 5. Start with Balanced, graduate to Aggressive
 
-- **Balanced** (4-bit, ~8×) is the safe default for production
-- **Aggressive** (2-bit, ~16×) maximises savings but shifts vectors further
-- **high_quality** (6-bit, ~5×) is near-lossless for sensitive indexes
+- **Balanced** (4-bit, ~6.35×) is the safe default for production
+- **Aggressive** (2-bit, ~10.5×) maximises savings but shifts vectors further
+- **high_quality** (6-bit, ~5.3×) gives the highest recall for sensitive indexes
 
 ### 6. Use namespace targeting for staged rollouts
 

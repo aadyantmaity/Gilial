@@ -16,13 +16,13 @@ class CompressionConfig:
     high_threshold: float = 0.92
     min_cluster_size: int = 2
     # TurboQuant parameters
-    turboquant_bits: int = 4       # bits per dimension (2–8); 4 = 8x compression
+    turboquant_bits: int = 4       # bits per dimension (2–8); 4-bit + QJL = ~6.35x at 768 dims
     turboquant_seed: int = 42      # rotation matrix seed (must match at query time)
-    turboquant_use_qjl: bool = True  # enable 1-bit QJL residual correction stage
+    turboquant_use_qjl: bool = True  # 1-bit QJL residual stage; raises recall at 2-4 bits (see benchmarks/)
 
     @classmethod
     def aggressive(cls) -> "CompressionConfig":
-        """Aggressive compression: maximize reduction (2-bit TurboQuant, ~16x)."""
+        """Aggressive compression: 2-bit TurboQuant + QJL (~10.5x at 768 dims)."""
         return cls(
             strategy="aggressive",
             score_floor=0.5,
@@ -35,13 +35,13 @@ class CompressionConfig:
 
     @classmethod
     def balanced(cls) -> "CompressionConfig":
-        """Balanced compression: 4-bit TurboQuant (~8x) with QJL correction."""
+        """Balanced compression: 4-bit TurboQuant + QJL (~6.35x at 768 dims)."""
         return cls(strategy="balanced", turboquant_bits=4)
 
     @classmethod
     def high_quality(cls) -> "CompressionConfig":
-        """High-quality compression: 6-bit TurboQuant (~5x), near-lossless."""
-        return cls(strategy="high_quality", turboquant_bits=6)
+        """High-quality compression: 6-bit TurboQuant, no QJL (~5.3x at 768 dims)."""
+        return cls(strategy="high_quality", turboquant_bits=6, turboquant_use_qjl=False)
 
 
 class Compressor:
@@ -71,8 +71,8 @@ class Compressor:
 
         Args:
             connector: Database connector (e.g., PineconeConnector)
-            strategy: 'balanced' (4-bit, ~8x), 'aggressive' (2-bit, ~16x),
-                      or 'high_quality' (6-bit, ~5x)
+            strategy: 'balanced' (4-bit, ~6.35x), 'aggressive' (2-bit, ~10.5x),
+                      or 'high_quality' (6-bit, ~5.3x)
             dry_run: If True, compute savings without writing changes
 
         Returns:

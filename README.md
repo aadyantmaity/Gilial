@@ -41,3 +41,7 @@ testing/         # Test scripts and compression analysis
 ## Getting Started
 
 See [analysis.md](analysis.md) for test setup and results, or [backend/API_DOCUMENTATION.md](backend/API_DOCUMENTATION.md) for API usage details.
+
+## Benchmarks
+
+On 100K real embeddings (GloVe-300), the default 4-bit setting keeps 92% recall@10 at ~6.35x compression for 768-dim vectors. See `docs/src/content/docs/guides/strategies.md` and run `benchmarks/recall_glove.py` to reproduce.

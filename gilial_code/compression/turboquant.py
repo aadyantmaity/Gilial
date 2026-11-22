@@ -33,6 +33,10 @@ class TurboQuant:
         Whether to apply the 1-bit QJL residual correction stage (default True).
     qjl_bits : int
         Number of 1-bit QJL projections to use for residual correction (default = dim).
+    clip_sigmas : float
+        Quantizer range in standard deviations of a rotated coordinate. After the
+        random rotation, each coordinate of a unit vector has std ~= 1/sqrt(dim),
+        so the range is +/- clip_sigmas / sqrt(dim). Default 3.0.
     """
 
     def __init__(
@@ -42,6 +46,7 @@ class TurboQuant:
         seed: int = 42,
         use_qjl: bool = True,
         qjl_bits: Optional[int] = None,
+        clip_sigmas: float = 3.0,
     ):
         self.dim = dim
         self.bits = bits
@@ -63,11 +68,13 @@ class TurboQuant:
         signs = rng.choice([-1.0, 1.0], size=(self.qjl_bits, dim)).astype(np.float32)
         self.P = signs / np.sqrt(self.qjl_bits)  # shape: (qjl_bits, dim)
 
-        # Compute optimal scalar quantizer boundaries and reconstruction levels
-        # for a uniform distribution on [-1, 1] (post-rotation coordinates are
-        # approximately uniformly distributed after L2-normalisation).
-        # We store the clip range and step size; reconstruction uses midpoints.
-        self._clip = 1.0
+        # Scalar quantizer range. After rotating a unit vector, each coordinate is
+        # concentrated around 0 with std ~= 1/sqrt(dim) (not spread over [-1, 1]).
+        # A fixed [-1, 1] range put nearly every coordinate into the two middle
+        # bins, so the range is scaled to +/- clip_sigmas standard deviations.
+        # Reconstruction uses bin midpoints.
+        self.clip_sigmas = clip_sigmas
+        self._clip = clip_sigmas / np.sqrt(dim)
         self._step = (2 * self._clip) / self.levels
 
         # Reconstruction levels: midpoints of each quantization bin

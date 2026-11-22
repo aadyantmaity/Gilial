@@ -264,9 +264,9 @@ str(report)        # human-readable summary
 
 | Strategy | Bits/dim | Compression ratio | Use case |
 |----------|----------|------------------|----------|
-| `balanced` | 4 | ~8× | Production default |
-| `aggressive` | 2 | ~16× | Maximum savings |
-| `high_quality` | 6 | ~5× | Near-lossless |
+| `balanced` | 4 | ~6.35× | Production default |
+| `aggressive` | 2 | ~10.5× | Maximum savings |
+| `high_quality` | 6 | ~5.3× | Highest recall |
 | custom | 2–8 | varies | `bits_per_dim=N` |
 
 ---
