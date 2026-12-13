@@ -66,6 +66,7 @@ class Compressor:
         dry_run: bool = True,
         bits_per_dim: Optional[int] = None,
         on_progress=None,
+        store_path: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Compress vectors in the connected database using TurboQuant.
 
@@ -74,6 +75,13 @@ class Compressor:
             strategy: 'balanced' (4-bit, ~6.35x), 'aggressive' (2-bit, ~10.5x),
                       or 'high_quality' (6-bit, ~5.3x)
             dry_run: If True, compute savings without writing changes
+            store_path: Where to save the bit-packed compressed vectors (local
+                path or ``gs://bucket/object``). When set, the real compressed
+                size is measured from the saved file and the Pinecone index is
+                left untouched. When None, vectors are decoded back to float32
+                and upserted to Pinecone; Pinecone stores float32, so this does
+                NOT reduce index storage (``compressed_size_mb`` is then only
+                the size of the encoding).
 
         Returns:
             Dictionary with compression results
@@ -97,8 +105,13 @@ class Compressor:
         original_size_mb = (original_count * tq.bytes_per_vector_original()) / (1024 * 1024)
         compressed_size_mb = (original_count * tq.bytes_per_vector_quantized()) / (1024 * 1024)
 
+        stored_bytes = None
         if not dry_run:
-            self._execute_compression(connector, config, tq, original_count, dimension, on_progress=on_progress)
+            if store_path:
+                stored_bytes = self._store_compressed(connector, tq, original_count, store_path, on_progress=on_progress)
+                compressed_size_mb = stored_bytes / (1024 * 1024)
+            else:
+                self._execute_compression(connector, config, tq, original_count, dimension, on_progress=on_progress)
 
         return {
             "strategy": strategy,
@@ -112,6 +125,9 @@ class Compressor:
             "compressed_size_mb": round(compressed_size_mb, 2),
             "compression_ratio": round(tq.compression_ratio(), 3),
             "savings_pct": round((1 - tq.compression_ratio()) * 100, 1),
+            "store_path": store_path if stored_bytes is not None else None,
+            "stored_bytes": stored_bytes,
+            "measured": stored_bytes is not None,
         }
 
     def estimate_savings(self, connector, strategy: str = "balanced", bits_per_dim: Optional[int] = None) -> Dict[str, Any]:
@@ -187,6 +203,41 @@ class Compressor:
             return CompressionConfig.high_quality()
         else:
             return CompressionConfig.balanced()
+
+    def _store_compressed(
+        self,
+        connector,
+        tq: "TurboQuant",
+        original_count: int,
+        store_path: str,
+        on_progress=None,
+    ) -> int:
+        """Encode every vector and save the bit-packed codes to ``store_path``.
+
+        Returns the number of bytes written. The Pinecone index is not modified.
+        """
+        import numpy as np
+        from gilial_code.compression.code_store import save_codes
+
+        print(f"Fetching up to {original_count} vectors from index...")
+        vectors = connector.get_all(limit=original_count)
+        if not vectors:
+            raise RuntimeError("Could not fetch vectors for compression (got empty list)")
+
+        ids = [v["id"] for v in vectors]
+        raw = np.array([v["values"] for v in vectors], dtype=np.float32)
+        codes, qjl, norms = tq.encode_batch(raw)
+        if on_progress is not None:
+            on_progress(len(vectors), len(vectors))
+
+        n_bytes = save_codes(store_path, ids, codes, qjl, norms, tq)
+        original_bytes = len(vectors) * tq.bytes_per_vector_original()
+        print(
+            f"Saved {len(vectors)} compressed vectors to {store_path}: "
+            f"{n_bytes / 1024 / 1024:.2f} MB vs {original_bytes / 1024 / 1024:.2f} MB float32 "
+            f"({original_bytes / n_bytes:.2f}x smaller)"
+        )
+        return n_bytes
 
     def _execute_compression(
         self,
