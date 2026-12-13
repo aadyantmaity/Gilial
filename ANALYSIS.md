@@ -1,3 +1,5 @@
+> **Note:** This analysis is from Gilial's earlier prototype, which deleted low-scoring vectors. Gilial now uses TurboQuant quantization and keeps every vector; see the [strategies guide](docs/src/content/docs/guides/strategies.md) for current benchmarks.
+
 # Gilial Compression Analysis
 
 ## Test Setup

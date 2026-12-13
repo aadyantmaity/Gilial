@@ -121,12 +121,13 @@ class PineconeCompressionClient:
         recall_queries: Optional[list] = None,
         recall_n_queries: int = 100,
         recall_k: int = 10,
+        store_path: Optional[str] = None,
     ) -> CompressionResult:
         """Compress vectors in the connected Pinecone index.
 
         Args:
-            strategy: 'balanced' (4-bit, ~8x), 'aggressive' (2-bit, ~16x),
-                      or 'high_quality' (6-bit, ~5x).
+            strategy: 'balanced' (4-bit, ~6.35x), 'aggressive' (2-bit, ~10.5x),
+                      or 'high_quality' (6-bit, ~5.3x).
             dry_run: If True, compute results without writing changes.
             namespace: Target a specific namespace; overrides the client default.
             bits_per_dim: Override the strategy's default bits per dimension (2–8).
@@ -143,6 +144,11 @@ class PineconeCompressionClient:
             recall_n_queries: Number of queries to auto-sample when recall_queries
                               is not provided (default 100).
             recall_k: Top-k to measure recall over (default 10).
+            store_path: Save the bit-packed compressed vectors to this local path
+                        or ``gs://bucket/object`` instead of writing float32
+                        vectors back to Pinecone. ``compressed_size_mb`` is then
+                        the measured size of the saved file. The index is not
+                        modified, so Pinecone recall validation is skipped.
 
         Returns:
             CompressionResult with compression statistics.
@@ -160,6 +166,9 @@ class PineconeCompressionClient:
         baseline_results = None
         sampled_queries = recall_queries
         time_before = 0.0
+        if validate_recall and store_path:
+            print("store_path is set, so the Pinecone index is not modified; skipping Pinecone recall validation.")
+            validate_recall = False
         if validate_recall and not dry_run:
             print(f"Running recall benchmark — {recall_n_queries} queries @ top-{recall_k} before compression...")
             baseline_results, sampled_queries, time_before = run_recall_benchmark(
@@ -175,6 +184,7 @@ class PineconeCompressionClient:
             dry_run=dry_run,
             bits_per_dim=bits_per_dim,
             on_progress=on_progress,
+            store_path=store_path,
         )
 
         compressed_size_mb = result.get("compressed_size_mb", original_size_mb)
@@ -205,7 +215,11 @@ class PineconeCompressionClient:
             bits_per_dim=effective_bits,
             duration_seconds=duration,
             recall=recall_report,
-            metadata=result.get("metadata", {}),
+            metadata={
+                **result.get("metadata", {}),
+                **({"store_path": result["store_path"], "stored_bytes": result["stored_bytes"]}
+                   if result.get("measured") else {}),
+            },
         )
 
         if log_path is not None:

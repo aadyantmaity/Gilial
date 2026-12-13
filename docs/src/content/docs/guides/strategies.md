@@ -89,6 +89,8 @@ result = client.compress(strategy="aggressive", bits_per_dim=3, dry_run=False)
 
 The precision loss from quantisation is the compression mechanism. No vectors are deleted.
 
+**Where the storage saving happens.** Pinecone stores vectors as float32, so the default write-back keeps the index query-compatible but does not shrink it. Pass `store_path` (a local path or `gs://bucket/object`) to save the bit-packed codes instead; `compressed_size_mb` is then the measured size of that file (~6.2× smaller than float32 at 768 dims with Balanced).
+
 ---
 
 ## Choosing a Strategy
